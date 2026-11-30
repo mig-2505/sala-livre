@@ -3,4 +3,6 @@
 /.mvn-cache/
 /.idea/
 /.obsidian/
+/AGENTS.md
+/ESCOPO.md
 *.iml

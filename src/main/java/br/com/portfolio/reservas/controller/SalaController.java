@@ -3,7 +3,7 @@ package br.com.portfolio.reservas.controller;
 import java.util.List;
 
 import br.com.portfolio.reservas.dto.NovaSala;
-import br.com.portfolio.reservas.model.Sala;
+import br.com.portfolio.reservas.dto.SalaResposta;
 import br.com.portfolio.reservas.service.SalaService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -25,12 +25,12 @@ public class SalaController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Sala cadastrar(@Valid @RequestBody NovaSala dados) {
+    public SalaResposta cadastrar(@Valid @RequestBody NovaSala dados) {
         return salas.cadastrar(dados.nome(), dados.capacidade());
     }
 
     @GetMapping
-    public List<Sala> listar() {
+    public List<SalaResposta> listar() {
         return salas.listar();
     }
 }

@@ -1,8 +1,6 @@
 # Sala Livre
 
-API REST em Java 21 e Spring Boot para cadastrar salas, consultar horários ocupados, criar reservas e cancelar reservas. O projeto usa Spring JDBC e SQL para controlar a agenda.
-
-O [escopo do projeto](ESCOPO.md) reúne as regras de negócio, as versões das tecnologias, o que já foi implementado e o plano para integrações externas e IA.
+API REST em Java 21 e Spring Boot para cadastrar salas, consultar horários ocupados, criar reservas e cancelar reservas. A persistência usa Spring Data JPA e Hibernate ORM. Na inicialização, o Spring aplica o `schema.sql` e o Hibernate valida o esquema.
 
 ## Executar localmente
 
@@ -57,13 +55,27 @@ Invoke-RestMethod -Method Delete -Uri "$agenda/$($reserva.id)"
 - Criação e cancelamento bloqueiam a linha da sala dentro de uma transação. Dessa forma, dois pedidos para a mesma sala passam pela verificação de conflito em sequência, mesmo quando chegam juntos.
 - Cancelar novamente a mesma reserva retorna HTTP `204` e preserva o registro cancelado.
 
+## Respostas de erro
+
+Erros da API usam `application/problem+json`, com `status` e `detail`. Quando a validação do corpo encontra campos inválidos, a propriedade `erros` lista o `campo` e a `mensagem` de cada violação.
+
+| HTTP | Caso |
+| --- | --- |
+| `400` | JSON inválido, campo inválido, UUID ou data malformados, parâmetro obrigatório ausente ou período inválido. |
+| `404` | Sala, reserva da sala ou rota inexistente. |
+| `405` | Método HTTP incompatível com a rota. |
+| `409` | Horário sobreposto a uma reserva ativa na mesma sala. |
+| `415` | Tipo de conteúdo incompatível com o endpoint. |
+| `503` | Falha temporária de acesso ao banco. |
+| `500` | Falha inesperada registrada no servidor. |
+
 ## Testes
 
 ```powershell
 .\mvnw.cmd verify
 ```
 
-A suíte de integração cobre solicitações concorrentes, períodos inválidos, horários consecutivos e reutilização de um horário após cancelamento.
+A suíte de integração usa H2 por padrão e cobre concorrência, horários consecutivos, cancelamento e respostas de erro. Para rodar os mesmos testes em PostgreSQL, configure `RESERVAS_TEST_DB_URL` com a URL JDBC de um banco dedicado a testes, configure `DB_USER` e `DB_PASSWORD` e execute `.\mvnw.cmd verify '-Dspring.profiles.active=postgres'`. Os testes gravam dados nesse banco.
 
 ## Executar com PostgreSQL
 

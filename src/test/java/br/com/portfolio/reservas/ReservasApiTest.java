@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -24,7 +27,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:reservas-teste;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties =
+        "spring.datasource.url=${RESERVAS_TEST_DB_URL:jdbc:h2:mem:reservas-teste;DB_CLOSE_DELAY=-1}")
 @AutoConfigureMockMvc
 class ReservasApiTest {
     @Autowired
@@ -42,7 +46,9 @@ class ReservasApiTest {
         String id = json.readTree(reservar(agenda, inicio, fim).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString()).get("id").asText();
 
-        reservar(agenda, inicio.plusMinutes(15), fim.plusMinutes(15)).andExpect(status().isConflict());
+        reservar(agenda, inicio.plusMinutes(15), fim.plusMinutes(15)).andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409));
         reservar(agenda, fim, fim.plusHours(1)).andExpect(status().isCreated());
 
         mvc.perform(delete(agenda + "/" + id)).andExpect(status().isNoContent());
@@ -55,8 +61,56 @@ class ReservasApiTest {
     @Test
     void rejeitaPeriodoInvertidoOuNoPassado() throws Exception {
         String agenda = cadastrarSala();
-        reservar(agenda, fim, inicio).andExpect(status().isBadRequest());
-        reservar(agenda, inicio.minusDays(2), fim.minusDays(2)).andExpect(status().isBadRequest());
+        reservar(agenda, fim, inicio).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("O fim deve ser posterior ao início."));
+        reservar(agenda, inicio.minusDays(2), fim.minusDays(2)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("O início precisa estar no futuro."));
+    }
+
+    @Test
+    void informaCamposInvalidosERejeitaJsonMalformado() throws Exception {
+        mvc.perform(post("/api/salas").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nome\":\"\",\"capacidade\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.erros[?(@.campo == 'nome')]").isNotEmpty())
+                .andExpect(jsonPath("$.erros[?(@.campo == 'capacidade')]").isNotEmpty());
+
+        mvc.perform(post("/api/salas").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Envie um corpo JSON válido com os campos esperados."));
+        mvc.perform(post("/api/salas").contentType(MediaType.TEXT_PLAIN).content("Sala 01"))
+                .andExpect(status().isUnsupportedMediaType());
+    }
+
+    @Test
+    void informaParametrosInvalidosEMetodoNaoPermitido() throws Exception {
+        mvc.perform(get("/api/salas/identificador-invalido/reservas")
+                        .param("inicio", inicio.toString()).param("fim", fim.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("O parâmetro 'salaId' tem formato inválido."));
+        String agenda = cadastrarSala();
+        mvc.perform(get(agenda).param("inicio", "amanhã").param("fim", fim.toString()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("O parâmetro 'inicio' tem formato inválido."));
+        mvc.perform(get(agenda).param("inicio", inicio.toString())).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Informe o parâmetro 'fim'."));
+        mvc.perform(put("/api/salas")).andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    void informaSalaInexistenteEImpedeCancelarReservaDeOutraSala() throws Exception {
+        String agendaInexistente = "/api/salas/" + UUID.randomUUID() + "/reservas";
+        reservar(agendaInexistente, inicio, fim).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Sala não encontrada."));
+        String agenda = cadastrarSala();
+        String id = json.readTree(reservar(agenda, inicio, fim).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString()).get("id").asText();
+        String outraAgenda = cadastrarSala();
+        mvc.perform(delete(outraAgenda + "/" + id)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Reserva não encontrada nessa sala."));
+        mvc.perform(get(agenda).param("inicio", inicio.toString()).param("fim", fim.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id));
     }
 
     @Test

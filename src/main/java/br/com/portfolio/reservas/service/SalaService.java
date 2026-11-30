@@ -1,10 +1,11 @@
 package br.com.portfolio.reservas.service;
 
 import java.util.List;
-import java.util.UUID;
 
+import br.com.portfolio.reservas.dto.SalaResposta;
 import br.com.portfolio.reservas.model.Sala;
 import br.com.portfolio.reservas.repository.SalaRepository;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -15,13 +16,15 @@ public class SalaService {
         this.salas = salas;
     }
 
-    public Sala cadastrar(String nome, int capacidade) {
-        var sala = new Sala(UUID.randomUUID(), nome.strip(), capacidade);
-        salas.inserir(sala);
-        return sala;
+    public SalaResposta cadastrar(String nome, int capacidade) {
+        return resposta(salas.save(new Sala(nome.strip(), capacidade)));
     }
 
-    public List<Sala> listar() {
-        return salas.listar();
+    public List<SalaResposta> listar() {
+        return salas.findAll(Sort.by("nome", "id")).stream().map(SalaService::resposta).toList();
+    }
+
+    private static SalaResposta resposta(Sala sala) {
+        return new SalaResposta(sala.getId(), sala.getNome(), sala.getCapacidade());
     }
 }

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import br.com.portfolio.reservas.dto.NovaReserva;
-import br.com.portfolio.reservas.model.Reserva;
+import br.com.portfolio.reservas.dto.ReservaResposta;
 import br.com.portfolio.reservas.service.ReservaService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -31,12 +31,12 @@ public class ReservaController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Reserva criar(@PathVariable UUID salaId, @Valid @RequestBody NovaReserva dados) {
+    public ReservaResposta criar(@PathVariable UUID salaId, @Valid @RequestBody NovaReserva dados) {
         return reservas.criar(salaId, dados.responsavel(), dados.inicio(), dados.fim());
     }
 
     @GetMapping
-    public List<Reserva> listar(@PathVariable UUID salaId,
+    public List<ReservaResposta> listar(@PathVariable UUID salaId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime inicio,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime fim) {
         return reservas.listar(salaId, inicio, fim);
