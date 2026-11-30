@@ -1,0 +1,80 @@
+# Sala Livre
+
+API REST em Java 21 e Spring Boot para cadastrar salas, consultar horários ocupados, criar reservas e cancelar reservas. O projeto usa Spring JDBC e SQL para controlar a agenda.
+
+O [escopo do projeto](ESCOPO.md) reúne as regras de negócio, as versões das tecnologias, o que já foi implementado e o plano para integrações externas e IA.
+
+## Executar localmente
+
+Com JDK 21 ou superior, execute no PowerShell:
+
+```powershell
+.\mvnw.cmd spring-boot:run
+```
+
+No Linux ou macOS, execute `./mvnw spring-boot:run`. Na primeira execução, o Maven Wrapper baixa o Maven e as dependências. A API escuta em `http://127.0.0.1:8080` e usa H2 com persistência na pasta `data/`.
+
+## Experimentar a API
+
+Em outro terminal PowerShell, cadastre uma sala e faça uma reserva para amanhã:
+
+```powershell
+$base = 'http://127.0.0.1:8080/api/salas'
+$sala = Invoke-RestMethod -Method Post -Uri $base -ContentType 'application/json' -Body '{"nome":"Laboratório 01","capacidade":20}'
+$agenda = "$base/$($sala.id)/reservas"
+$inicio = [DateTimeOffset]::UtcNow.AddDays(1)
+$fim = $inicio.AddHours(1)
+$dados = @{
+    responsavel = 'Marina'
+    inicio = $inicio.ToString('o')
+    fim = $fim.ToString('o')
+} | ConvertTo-Json
+$reserva = Invoke-RestMethod -Method Post -Uri $agenda -ContentType 'application/json' -Body $dados
+$reserva
+```
+
+Consultar os horários ocupados nesse período e cancelar a reserva:
+
+```powershell
+$inicioConsulta = [uri]::EscapeDataString($inicio.ToString('o'))
+$fimConsulta = [uri]::EscapeDataString($fim.ToString('o'))
+Invoke-RestMethod -Uri "${agenda}?inicio=$inicioConsulta&fim=$fimConsulta"
+Invoke-RestMethod -Method Delete -Uri "$agenda/$($reserva.id)"
+```
+
+| Método e rota | Resultado |
+| --- | --- |
+| `POST /api/salas` | Cadastra uma sala com `nome` e `capacidade`. |
+| `GET /api/salas` | Lista as salas cadastradas. |
+| `GET /api/salas/{salaId}/reservas?inicio=...&fim=...` | Lista as reservas ativas que cruzam o período informado. |
+| `POST /api/salas/{salaId}/reservas` | Cria uma reserva com `responsavel`, `inicio` e `fim`. |
+| `DELETE /api/salas/{salaId}/reservas/{reservaId}` | Cancela a reserva e libera o horário. |
+
+## Regras da agenda
+
+- Datas e horários incluem um deslocamento UTC, como `Z` ou `-03:00`, e usam precisão de microssegundos. O início da reserva precisa estar no futuro, e o fim deve ser posterior ao início.
+- Reservas consecutivas podem compartilhar o instante de fim e início. Reservas ativas com sobreposição na mesma sala retornam HTTP `409`.
+- Criação e cancelamento bloqueiam a linha da sala dentro de uma transação. Dessa forma, dois pedidos para a mesma sala passam pela verificação de conflito em sequência, mesmo quando chegam juntos.
+- Cancelar novamente a mesma reserva retorna HTTP `204` e preserva o registro cancelado.
+
+## Testes
+
+```powershell
+.\mvnw.cmd verify
+```
+
+A suíte de integração cobre solicitações concorrentes, períodos inválidos, horários consecutivos e reutilização de um horário após cancelamento.
+
+## Executar com PostgreSQL
+
+Com um banco PostgreSQL disponível e um usuário com permissão para criar tabelas nele, configure `DB_URL` (URL JDBC), `DB_USER` e `DB_PASSWORD`. Ative o perfil `postgres`:
+
+```powershell
+.\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=postgres'
+```
+
+## Evolução do projeto
+
+1. **Reservas de salas** com cadastro, consulta, criação e cancelamento.
+2. **Integrações externas**, como sincronização com calendário ou confirmação por e-mail.
+3. **IA**, como sugestões de horários a partir da disponibilidade ou consultas à agenda em linguagem natural.
