@@ -1,6 +1,8 @@
 package br.com.portfolio.reservas;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -18,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import br.com.portfolio.reservas.dto.NovaReserva;
+import br.com.portfolio.reservas.dto.NovaSala;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -130,6 +133,56 @@ class ReservasApiTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
     }
 
+    @Test
+    void buscaSalasPorCapacidadeEIntervaloELiberaSalaDepoisDoCancelamento() throws Exception {
+        String pequena = cadastrarSalaId("Sala pequena", 7);
+        String ocupada = cadastrarSalaId("Sala exata", 8);
+        String maior = cadastrarSalaId("Sala maior", 12);
+        String agendaOcupada = "/api/salas/" + ocupada + "/reservas";
+        String agendaMaior = "/api/salas/" + maior + "/reservas";
+        String reservaOcupada = json.readTree(reservar(agendaOcupada, inicio.minusMinutes(30), inicio.plusMinutes(15))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asText();
+        reservar(agendaMaior, inicio.minusHours(1), inicio).andExpect(status().isCreated());
+        reservar(agendaMaior, fim, fim.plusHours(1)).andExpect(status().isCreated());
+
+        buscarSalasDisponiveis(inicio.withOffsetSameInstant(ZoneOffset.ofHours(-3)), fim, 8)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id", not(hasItem(pequena))))
+                .andExpect(jsonPath("$[*].id", not(hasItem(ocupada))))
+                .andExpect(jsonPath("$[*].id", hasItem(maior)));
+
+        mvc.perform(delete(agendaOcupada + "/" + reservaOcupada)).andExpect(status().isNoContent());
+        var resposta = buscarSalasDisponiveis(inicio, fim, 8).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(json.readTree(resposta.getContentAsString()).findValuesAsText("id"))
+                .containsSubsequence(ocupada, maior).doesNotContain(pequena);
+
+        buscarSalasDisponiveis(inicio, fim, Integer.MAX_VALUE)
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void rejeitaFiltrosInvalidosNaBuscaDeSalas() throws Exception {
+        buscarSalasDisponiveis(inicio, fim, 0).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[?(@.campo == 'capacidadeMinima')]").isNotEmpty());
+        buscarSalasDisponiveis(fim, inicio, 8).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("O fim deve ser posterior ao início."));
+        buscarSalasDisponiveis(inicio.minusDays(2), fim.minusDays(2), 8).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("O início precisa estar no futuro."));
+        mvc.perform(get("/api/salas/disponiveis").param("inicio", "amanhã").param("fim", fim.toString())
+                        .param("capacidadeMinima", "8"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[?(@.campo == 'inicio')].mensagem", hasItem("Formato inválido.")));
+        mvc.perform(get("/api/salas/disponiveis").param("inicio", inicio.toString()).param("capacidadeMinima", "8"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[?(@.campo == 'fim')]").isNotEmpty());
+    }
+
+    private ResultActions buscarSalasDisponiveis(OffsetDateTime inicio, OffsetDateTime fim, int capacidadeMinima)
+            throws Exception {
+        return mvc.perform(get("/api/salas/disponiveis").param("inicio", inicio.toString())
+                .param("fim", fim.toString()).param("capacidadeMinima", Integer.toString(capacidadeMinima)));
+    }
+
     private int reservarSimultaneamente(String agenda, CountDownLatch prontas, CountDownLatch iniciar) throws Exception {
         prontas.countDown();
         if (!iniciar.await(5, TimeUnit.SECONDS)) {
@@ -139,10 +192,14 @@ class ReservasApiTest {
     }
 
     private String cadastrarSala() throws Exception {
+        return "/api/salas/" + cadastrarSalaId("Laboratório 01", 20) + "/reservas";
+    }
+
+    private String cadastrarSalaId(String nome, int capacidade) throws Exception {
         var resposta = mvc.perform(post("/api/salas").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"nome\":\"Laboratório 01\",\"capacidade\":20}"))
+                        .content(json.writeValueAsBytes(new NovaSala(nome, capacidade))))
                 .andExpect(status().isCreated()).andReturn().getResponse();
-        return "/api/salas/" + json.readTree(resposta.getContentAsString()).get("id").asText() + "/reservas";
+        return json.readTree(resposta.getContentAsString()).get("id").asText();
     }
 
     private ResultActions reservar(String agenda, OffsetDateTime inicio, OffsetDateTime fim) throws Exception {

@@ -1,15 +1,13 @@
 package br.com.portfolio.reservas.service;
 
-import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
 import br.com.portfolio.reservas.dto.ReservaResposta;
 import br.com.portfolio.reservas.exception.ConflitoReservaException;
-import br.com.portfolio.reservas.exception.PeriodoInvalidoException;
 import br.com.portfolio.reservas.exception.RecursoNaoEncontradoException;
+import br.com.portfolio.reservas.model.Periodo;
 import br.com.portfolio.reservas.model.Reserva;
 import br.com.portfolio.reservas.model.Sala;
 import br.com.portfolio.reservas.repository.ReservaRepository;
@@ -30,32 +28,27 @@ public class ReservaService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ReservaResposta criar(UUID salaId, String responsavel, OffsetDateTime inicio, OffsetDateTime fim) {
-        Instant inicioReserva = inicio.toInstant().truncatedTo(ChronoUnit.MICROS);
-        Instant fimReserva = fim.toInstant().truncatedTo(ChronoUnit.MICROS);
-        validarPeriodo(inicioReserva, fimReserva);
+        var periodo = Periodo.de(inicio, fim);
         Sala sala = bloquearSala(salaId);
-        if (!inicioReserva.isAfter(Instant.now())) {
-            throw new PeriodoInvalidoException("O início precisa estar no futuro.");
-        }
+        periodo.exigirInicioFuturo();
 
-        if (reservas.existsBySalaIdAndCanceladaFalseAndInicioLessThanAndFimGreaterThan(salaId, fimReserva, inicioReserva)) {
+        if (reservas.existsBySalaIdAndCanceladaFalseAndInicioLessThanAndFimGreaterThan(
+                salaId, periodo.fim(), periodo.inicio())) {
             throw new ConflitoReservaException("A sala já tem uma reserva nesse período.");
         }
 
-        var reserva = reservas.save(new Reserva(sala, responsavel.strip(), inicioReserva, fimReserva));
+        var reserva = reservas.save(new Reserva(sala, responsavel.strip(), periodo.inicio(), periodo.fim()));
         return resposta(salaId, reserva);
     }
 
     @Transactional(readOnly = true)
     public List<ReservaResposta> listar(UUID salaId, OffsetDateTime inicio, OffsetDateTime fim) {
-        Instant inicioConsulta = inicio.toInstant().truncatedTo(ChronoUnit.MICROS);
-        Instant fimConsulta = fim.toInstant().truncatedTo(ChronoUnit.MICROS);
-        validarPeriodo(inicioConsulta, fimConsulta);
+        var periodo = Periodo.de(inicio, fim);
         if (!salas.existsById(salaId)) {
             throw new RecursoNaoEncontradoException("Sala não encontrada.");
         }
 
-        return reservas.listarAtivas(salaId, inicioConsulta, fimConsulta).stream()
+        return reservas.listarAtivas(salaId, periodo.inicio(), periodo.fim()).stream()
                 .map(reserva -> resposta(salaId, reserva)).toList();
     }
 
@@ -71,12 +64,6 @@ public class ReservaService {
         // Mantém a verificação de horário e a alteração da agenda na mesma ordem para cada sala.
         return salas.buscarParaAlterarAgenda(salaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Sala não encontrada."));
-    }
-
-    private void validarPeriodo(Instant inicio, Instant fim) {
-        if (!inicio.isBefore(fim)) {
-            throw new PeriodoInvalidoException("O fim deve ser posterior ao início.");
-        }
     }
 
     private static ReservaResposta resposta(UUID salaId, Reserva reserva) {

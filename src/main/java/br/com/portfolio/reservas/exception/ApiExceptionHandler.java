@@ -44,7 +44,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         var problema = ProblemDetail.forStatusAndDetail(status, "Revise os campos informados.");
         var campos = erro.getBindingResult().getFieldErrors().stream()
-                .map(campo -> new ErroCampo(campo.getField(), campo.getDefaultMessage())).toList();
+                .map(campo -> new ErroCampo(campo.getField(),
+                        campo.isBindingFailure() ? "Formato inválido." : campo.getDefaultMessage()))
+                .toList();
         problema.setProperty("erros", campos);
         return handleExceptionInternal(erro, problema, headers, status, request);
     }

@@ -1,5 +1,7 @@
 package br.com.portfolio.reservas.repository;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -13,4 +15,16 @@ public interface SalaRepository extends JpaRepository<Sala, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select sala from Sala sala where sala.id = :id")
     Optional<Sala> buscarParaAlterarAgenda(UUID id);
+
+    @Query("""
+            select sala from Sala sala
+            where sala.capacidade >= :capacidadeMinima
+                and not exists (
+                    select 1 from Reserva reserva
+                    where reserva.sala = sala and reserva.cancelada = false
+                        and reserva.inicio < :fim and reserva.fim > :inicio
+                )
+            order by sala.capacidade, sala.nome, sala.id
+            """)
+    List<Sala> buscarDisponiveis(Instant inicio, Instant fim, int capacidadeMinima);
 }

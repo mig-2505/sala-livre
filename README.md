@@ -1,6 +1,6 @@
 # Sala Livre
 
-API REST em Java 21 e Spring Boot para cadastrar salas, consultar horários ocupados, criar reservas e cancelar reservas. A persistência usa Spring Data JPA e Hibernate ORM. Na inicialização, o Spring aplica o `schema.sql` e o Hibernate valida o esquema.
+API REST em Java 21 e Spring Boot para cadastrar salas, buscar horários livres, consultar horários ocupados, criar reservas e cancelar reservas. A persistência usa Spring Data JPA e Hibernate ORM. Na inicialização, o Spring aplica o `schema.sql` e o Hibernate valida o esquema.
 
 ## Executar localmente
 
@@ -44,9 +44,22 @@ Invoke-RestMethod -Method Delete -Uri "$agenda/$($reserva.id)"
 | --- | --- |
 | `POST /api/salas` | Cadastra uma sala com `nome` e `capacidade`. |
 | `GET /api/salas` | Lista as salas cadastradas. |
+| `GET /api/salas/disponiveis?inicio=...&fim=...&capacidadeMinima=...` | Lista as salas livres durante todo o intervalo e com a capacidade solicitada ou maior. |
 | `GET /api/salas/{salaId}/reservas?inicio=...&fim=...` | Lista as reservas ativas que cruzam o período informado. |
 | `POST /api/salas/{salaId}/reservas` | Cria uma reserva com `responsavel`, `inicio` e `fim`. |
 | `DELETE /api/salas/{salaId}/reservas/{reservaId}` | Cancela a reserva e libera o horário. |
+
+## Buscar uma sala livre
+
+Para procurar uma sala de pelo menos oito lugares das 14h às 15h, faça um `GET` para `http://127.0.0.1:8080/api/salas/disponiveis` no Postman e preencha **Params**. Substitua a data do exemplo por um dia futuro conforme necessário.
+
+| Parâmetro | Exemplo |
+| --- | --- |
+| `inicio` | `2026-12-02T14:00:00-03:00` |
+| `fim` | `2026-12-02T15:00:00-03:00` |
+| `capacidadeMinima` | `8` |
+
+A resposta `200` lista `id`, `nome` e `capacidade`, priorizando as menores salas que atendem ao grupo. Sem opções, a resposta é `200` com `[]`. Os três filtros são obrigatórios, e um filtro inválido retorna `400`. Para reservar uma sala do resultado, use seu `id` em `POST /api/salas/{salaId}/reservas`. A criação confere a disponibilidade novamente e retorna `409` caso outra pessoa tenha ocupado o período.
 
 ## Regras da agenda
 
@@ -75,7 +88,7 @@ Erros da API usam `application/problem+json`, com `status` e `detail`. Quando a 
 .\mvnw.cmd verify
 ```
 
-A suíte de integração usa H2 por padrão e cobre concorrência, horários consecutivos, cancelamento e respostas de erro. Para rodar os mesmos testes em PostgreSQL, configure `RESERVAS_TEST_DB_URL` com a URL JDBC de um banco dedicado a testes, configure `DB_USER` e `DB_PASSWORD` e execute `.\mvnw.cmd verify '-Dspring.profiles.active=postgres'`. Os testes gravam dados nesse banco.
+A suíte de integração usa H2 por padrão e cobre concorrência, busca por disponibilidade, horários consecutivos, cancelamento e respostas de erro. Para rodar os mesmos testes em PostgreSQL, configure `RESERVAS_TEST_DB_URL` com a URL JDBC de um banco dedicado a testes, configure `DB_USER` e `DB_PASSWORD` e execute `.\mvnw.cmd verify '-Dspring.profiles.active=postgres'`. Os testes gravam dados nesse banco.
 
 ## Executar com PostgreSQL
 
@@ -87,6 +100,6 @@ Com um banco PostgreSQL disponível e um usuário com permissão para criar tabe
 
 ## Evolução do projeto
 
-1. **Reservas de salas** com cadastro, consulta, criação e cancelamento.
+1. **Reservas de salas** com cadastro, consulta, busca por disponibilidade, criação e cancelamento.
 2. **Integrações externas**, como sincronização com calendário ou confirmação por e-mail.
 3. **IA**, como sugestões de horários a partir da disponibilidade ou consultas à agenda em linguagem natural.
