@@ -16,3 +16,7 @@ CREATE TABLE IF NOT EXISTS reservas (
 
 CREATE INDEX IF NOT EXISTS idx_reservas_sala_periodo
     ON reservas (sala_id, cancelada, inicio, fim);
+
+ALTER TABLE reservas ADD COLUMN IF NOT EXISTS resultado_encerramento VARCHAR(12);
+ALTER TABLE reservas ADD COLUMN IF NOT EXISTS observacoes_encerramento VARCHAR(1000);
+ALTER TABLE reservas ADD COLUMN IF NOT EXISTS encerrada_em TIMESTAMP(6) WITH TIME ZONE;

@@ -1,6 +1,6 @@
 # Sala Livre
 
-API REST em Java 21 e Spring Boot para cadastrar salas, buscar horários livres, consultar horários ocupados, criar reservas e cancelar reservas. A persistência usa Spring Data JPA e Hibernate ORM. Na inicialização, o Spring aplica o `schema.sql` e o Hibernate valida o esquema.
+API REST em Java 21 e Spring Boot para cadastrar salas, buscar horários livres e criar, cancelar ou encerrar reservas. A persistência usa Spring Data JPA e Hibernate ORM. Na inicialização, o Spring aplica o `schema.sql` e o Hibernate valida o esquema.
 
 ## Executar localmente
 
@@ -48,6 +48,8 @@ Invoke-RestMethod -Method Delete -Uri "$agenda/$($reserva.id)"
 | `GET /api/salas/{salaId}/reservas?inicio=...&fim=...` | Lista as reservas ativas que cruzam o período informado. |
 | `POST /api/salas/{salaId}/reservas` | Cria uma reserva com `responsavel`, `inicio` e `fim`. |
 | `DELETE /api/salas/{salaId}/reservas/{reservaId}` | Cancela a reserva e libera o horário. |
+| `GET /api/salas/{salaId}/reservas/{reservaId}/encerramento` | Consulta a situação e o relato de encerramento. |
+| `PUT /api/salas/{salaId}/reservas/{reservaId}/encerramento` | Registra `OK` ou `PROBLEMA` após o término da reserva. |
 
 ## Buscar uma sala livre
 
@@ -68,6 +70,24 @@ A resposta `200` lista `id`, `nome` e `capacidade`, priorizando as menores salas
 - Criação e cancelamento bloqueiam a linha da sala dentro de uma transação. Dessa forma, dois pedidos para a mesma sala passam pela verificação de conflito em sequência, mesmo quando chegam juntos.
 - Cancelar novamente a mesma reserva retorna HTTP `204` e preserva o registro cancelado.
 
+## Encerrar uma reserva
+
+A sala fica livre ao término do horário reservado. Nesse momento, o encerramento passa de `AGUARDANDO_FIM` para `PENDENTE`. O responsável tem até 24 horas após o `fim` para enviar uma resposta. No instante em que esse prazo termina, uma reserva pendente passa a `SEM_CONFIRMACAO`.
+
+No Postman, use `GET` na rota de encerramento para consultar o nome da sala, o responsável, `situacao`, `prazoEncerramento` e a resposta registrada. Para encerrar, use `PUT` na mesma rota com um dos corpos abaixo.
+
+```json
+{"resultado":"OK"}
+```
+
+```json
+{"resultado":"PROBLEMA","observacoes":"Faltava um multímetro na bancada 3."}
+```
+
+`PROBLEMA` exige uma observação de até 1.000 caracteres. Uma confirmação aceita retorna `200` com a situação `ENCERRADA`, o resultado e `encerradaEm`. Reenviar a mesma confirmação preserva o registro e o horário originais, mesmo após o prazo. O servidor retorna `409` se o primeiro envio ocorrer fora do prazo, se a reserva estiver cancelada ou se o envio tentar substituir um encerramento já registrado. Uma reserva encerrada, inclusive sem confirmação, também retorna `409` ao tentar cancelá-la.
+
+A API é de uso local. Em uma versão para vários usuários, o encerramento deve ser autorizado com base na conta vinculada à reserva.
+
 ## Respostas de erro
 
 Erros da API usam `application/problem+json`, com `status` e `detail`. Quando a validação do corpo encontra campos inválidos, a propriedade `erros` lista o `campo` e a `mensagem` de cada violação.
@@ -77,7 +97,7 @@ Erros da API usam `application/problem+json`, com `status` e `detail`. Quando a 
 | `400` | JSON inválido, campo inválido, UUID ou data malformados, parâmetro obrigatório ausente ou período inválido. |
 | `404` | Sala, reserva da sala ou rota inexistente. |
 | `405` | Método HTTP incompatível com a rota. |
-| `409` | Horário sobreposto a uma reserva ativa na mesma sala. |
+| `409` | Horário sobreposto a uma reserva ativa, ou ação incompatível com a situação ou o prazo de encerramento. |
 | `415` | Tipo de conteúdo incompatível com o endpoint. |
 | `503` | Falha temporária de acesso ao banco. |
 | `500` | Falha inesperada registrada no servidor. |
@@ -88,11 +108,11 @@ Erros da API usam `application/problem+json`, com `status` e `detail`. Quando a 
 .\mvnw.cmd verify
 ```
 
-A suíte de integração usa H2 por padrão e cobre concorrência, busca por disponibilidade, horários consecutivos, cancelamento e respostas de erro. Para rodar os mesmos testes em PostgreSQL, configure `RESERVAS_TEST_DB_URL` com a URL JDBC de um banco dedicado a testes, configure `DB_USER` e `DB_PASSWORD` e execute `.\mvnw.cmd verify '-Dspring.profiles.active=postgres'`. Os testes gravam dados nesse banco.
+A suíte de integração usa H2 por padrão e cobre concorrência, busca por disponibilidade, horários consecutivos, cancelamento, encerramento e respostas de erro. Para rodar os mesmos testes em PostgreSQL, configure `RESERVAS_TEST_DB_URL` com a URL JDBC de um banco dedicado a testes, configure `DB_USER` e `DB_PASSWORD` e execute `.\mvnw.cmd verify '-Dspring.profiles.active=postgres'`. Os testes gravam dados nesse banco.
 
 ## Executar com PostgreSQL
 
-Com um banco PostgreSQL disponível e um usuário com permissão para criar tabelas nele, configure `DB_URL` (URL JDBC), `DB_USER` e `DB_PASSWORD`. Ative o perfil `postgres`:
+Com um banco PostgreSQL disponível e um usuário com permissão para aplicar o `schema.sql`, incluindo adicionar colunas às tabelas existentes, configure `DB_URL` (URL JDBC), `DB_USER` e `DB_PASSWORD`. Ative o perfil `postgres`:
 
 ```powershell
 .\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=postgres'
@@ -100,6 +120,6 @@ Com um banco PostgreSQL disponível e um usuário com permissão para criar tabe
 
 ## Evolução do projeto
 
-1. **Reservas de salas** com cadastro, consulta, busca por disponibilidade, criação e cancelamento.
+1. **Reservas de salas** com cadastro, consulta, busca por disponibilidade, criação, cancelamento e encerramento com relato.
 2. **Integrações externas**, como sincronização com calendário ou confirmação por e-mail.
 3. **IA**, como sugestões de horários a partir da disponibilidade ou consultas à agenda em linguagem natural.

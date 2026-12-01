@@ -4,8 +4,11 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import br.com.portfolio.reservas.dto.EncerramentoResposta;
+import br.com.portfolio.reservas.dto.EncerrarReserva;
 import br.com.portfolio.reservas.dto.NovaReserva;
 import br.com.portfolio.reservas.dto.ReservaResposta;
+import br.com.portfolio.reservas.model.ResultadoEncerramento;
 import br.com.portfolio.reservas.service.ReservaService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -14,6 +17,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -46,5 +50,16 @@ public class ReservaController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cancelar(@PathVariable UUID salaId, @PathVariable UUID reservaId) {
         reservas.cancelar(salaId, reservaId);
+    }
+
+    @GetMapping("/{reservaId}/encerramento")
+    public EncerramentoResposta consultarEncerramento(@PathVariable UUID salaId, @PathVariable UUID reservaId) {
+        return reservas.consultarEncerramento(salaId, reservaId);
+    }
+
+    @PutMapping("/{reservaId}/encerramento")
+    public EncerramentoResposta encerrar(@PathVariable UUID salaId, @PathVariable UUID reservaId,
+            @Valid @RequestBody EncerrarReserva dados) {
+        return reservas.encerrar(salaId, reservaId, ResultadoEncerramento.valueOf(dados.resultado()), dados.observacoes());
     }
 }

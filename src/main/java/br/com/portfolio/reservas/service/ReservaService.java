@@ -1,14 +1,17 @@
 package br.com.portfolio.reservas.service;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import br.com.portfolio.reservas.dto.EncerramentoResposta;
 import br.com.portfolio.reservas.dto.ReservaResposta;
 import br.com.portfolio.reservas.exception.ConflitoReservaException;
 import br.com.portfolio.reservas.exception.RecursoNaoEncontradoException;
 import br.com.portfolio.reservas.model.Periodo;
 import br.com.portfolio.reservas.model.Reserva;
+import br.com.portfolio.reservas.model.ResultadoEncerramento;
 import br.com.portfolio.reservas.model.Sala;
 import br.com.portfolio.reservas.repository.ReservaRepository;
 import br.com.portfolio.reservas.repository.SalaRepository;
@@ -55,9 +58,28 @@ public class ReservaService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void cancelar(UUID salaId, UUID reservaId) {
         bloquearSala(salaId);
-        var reserva = reservas.findByIdAndSalaId(reservaId, salaId)
+        buscarReserva(salaId, reservaId).cancelar(Instant.now());
+    }
+
+    @Transactional(readOnly = true)
+    public EncerramentoResposta consultarEncerramento(UUID salaId, UUID reservaId) {
+        var sala = salas.findById(salaId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Sala não encontrada."));
+        return respostaEncerramento(sala, buscarReserva(salaId, reservaId), Instant.now());
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public EncerramentoResposta encerrar(UUID salaId, UUID reservaId, ResultadoEncerramento resultado, String observacoes) {
+        var sala = bloquearSala(salaId);
+        var reserva = buscarReserva(salaId, reservaId);
+        var agora = Instant.now();
+        reserva.encerrar(resultado, observacoes, agora);
+        return respostaEncerramento(sala, reserva, agora);
+    }
+
+    private Reserva buscarReserva(UUID salaId, UUID reservaId) {
+        return reservas.findByIdAndSalaId(reservaId, salaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Reserva não encontrada nessa sala."));
-        reserva.cancelar();
     }
 
     private Sala bloquearSala(UUID salaId) {
@@ -68,5 +90,11 @@ public class ReservaService {
 
     private static ReservaResposta resposta(UUID salaId, Reserva reserva) {
         return new ReservaResposta(reserva.getId(), salaId, reserva.getResponsavel(), reserva.getInicio(), reserva.getFim());
+    }
+
+    private static EncerramentoResposta respostaEncerramento(Sala sala, Reserva reserva, Instant agora) {
+        return new EncerramentoResposta(reserva.getId(), sala.getId(), sala.getNome(), reserva.getResponsavel(),
+                reserva.situacaoEncerramento(agora), reserva.getResultadoEncerramento(), reserva.getObservacoesEncerramento(),
+                reserva.prazoEncerramento(), reserva.getEncerradaEm());
     }
 }

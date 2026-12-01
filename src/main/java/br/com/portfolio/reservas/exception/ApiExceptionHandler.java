@@ -24,8 +24,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
-    @ExceptionHandler(PeriodoInvalidoException.class)
-    ProblemDetail periodoInvalido(PeriodoInvalidoException erro) {
+    @ExceptionHandler({PeriodoInvalidoException.class, ObservacaoInvalidaException.class})
+    ProblemDetail entradaInvalida(RuntimeException erro) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, erro.getMessage());
     }
 
