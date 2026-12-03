@@ -39,6 +39,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, erro.getMessage());
     }
 
+    @ExceptionHandler(AssistenteIndisponivelException.class)
+    ProblemDetail assistenteIndisponivel(AssistenteIndisponivelException erro) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, erro.getMessage());
+    }
+
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException erro,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {

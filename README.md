@@ -14,6 +14,36 @@ No Linux ou macOS, execute `./mvnw spring-boot:run`. Na primeira execução, o M
 
 ## Experimentar a API
 
+### Buscar salas em português
+
+Para ativar o assistente da versão 0.5.0, crie uma chave nas [configurações da OpenAI API](https://platform.openai.com/api-keys). Preencha as linhas abaixo no arquivo `secrets.local.properties` ao lado do `pom.xml` e reinicie a aplicação a partir dessa pasta. A plataforma de API tem faturamento próprio.
+
+```properties
+OPENAI_ENABLED=true
+OPENAI_API_KEY=chave-ficticia
+```
+
+O modelo padrão é `gpt-5.4-mini-2026-03-17`. Use `OPENAI_MODEL` se precisar configurar outro modelo compatível com Responses API e saídas estruturadas.
+
+No Postman, envie um `POST http://127.0.0.1:8080/api/assistente/disponibilidade` com **Body → raw → JSON**:
+
+```json
+{
+  "mensagem": "Qual laboratório está livre amanhã das 14h às 15h para oito pessoas?"
+}
+```
+
+O assistente interpreta datas no fuso `America/Sao_Paulo`. Com critérios válidos, o servidor consulta o banco e retorna até três opções com identificador da sala, capacidade, início e fim. Também aceita janelas como “uma hora amanhã à tarde para oito pessoas”, com inícios de 15 em 15 minutos. Se faltar alguma informação, envie uma nova pergunta completa com a resposta ao esclarecimento. Para confirmar uma opção, use o endpoint de criação de reservas.
+
+| Resultado | Significado |
+| --- | --- |
+| `200 ENCONTRADAS` | Há opções na lista. |
+| `200 SEM_DISPONIBILIDADE` | Nenhuma sala atende aos critérios. |
+| `200 PRECISA_ESCLARECIMENTO` | A pergunta precisa de um dado adicional ou de uma correção. |
+| `200 FORA_DO_ESCOPO` | O assistente atende consultas de disponibilidade. |
+| `400 Bad Request` | O JSON é inválido ou a mensagem está vazia ou passa de 500 caracteres. |
+| `503 Service Unavailable` | O assistente está desabilitado, sem chave ou sem resposta utilizável. A consulta por parâmetros continua disponível. |
+
 ### Sincronizar reservas com o Google Calendar
 
 A versão 0.4.0 envia novas reservas a uma agenda do Google. O banco local decide a disponibilidade. A criação e o cancelamento registram a sincronização na mesma transação da reserva. O envio acontece em segundo plano.
