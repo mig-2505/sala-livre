@@ -24,7 +24,10 @@ public class ReservaService {
     private final ReservaRepository reservas;
     private final SalaRepository salas;
 
-    public ReservaService(ReservaRepository reservas, SalaRepository salas) {
+    private final SincronizacaoCalendarioService calendario;
+
+    public ReservaService(ReservaRepository reservas, SalaRepository salas, SincronizacaoCalendarioService calendario) {
+        this.calendario = calendario;
         this.reservas = reservas;
         this.salas = salas;
     }
@@ -41,6 +44,7 @@ public class ReservaService {
         }
 
         var reserva = reservas.save(new Reserva(sala, responsavel.strip(), periodo.inicio(), periodo.fim()));
+        calendario.registrarCriacao(reserva, sala.getNome());
         return resposta(salaId, reserva);
     }
 
@@ -59,6 +63,7 @@ public class ReservaService {
     public void cancelar(UUID salaId, UUID reservaId) {
         bloquearSala(salaId);
         buscarReserva(salaId, reservaId).cancelar(Instant.now());
+        calendario.registrarCancelamento(reservaId);
     }
 
     @Transactional(readOnly = true)

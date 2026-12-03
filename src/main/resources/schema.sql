@@ -20,3 +20,17 @@ CREATE INDEX IF NOT EXISTS idx_reservas_sala_periodo
 ALTER TABLE reservas ADD COLUMN IF NOT EXISTS resultado_encerramento VARCHAR(12);
 ALTER TABLE reservas ADD COLUMN IF NOT EXISTS observacoes_encerramento VARCHAR(1000);
 ALTER TABLE reservas ADD COLUMN IF NOT EXISTS encerrada_em TIMESTAMP(6) WITH TIME ZONE;
+
+CREATE TABLE IF NOT EXISTS sincronizacoes_calendario (
+    reserva_id UUID PRIMARY KEY REFERENCES reservas(id),
+    calendario VARCHAR(1024) NOT NULL,
+    sala VARCHAR(120) NOT NULL,
+    inicio TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    fim TIMESTAMP(6) WITH TIME ZONE NOT NULL,
+    remover BOOLEAN NOT NULL,
+    tentativas INTEGER NOT NULL,
+    proxima_tentativa TIMESTAMP(6) WITH TIME ZONE,
+    execucao UUID,
+    resultado VARCHAR(64) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_calendario_pendentes ON sincronizacoes_calendario(proxima_tentativa);

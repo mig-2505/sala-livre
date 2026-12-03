@@ -14,6 +14,35 @@ No Linux ou macOS, execute `./mvnw spring-boot:run`. Na primeira execução, o M
 
 ## Experimentar a API
 
+### Sincronizar reservas com o Google Calendar
+
+A versão 0.4.0 envia novas reservas a uma agenda do Google. O banco local decide a disponibilidade. A criação e o cancelamento registram a sincronização na mesma transação da reserva. O envio acontece em segundo plano.
+
+Para ativar, crie `secrets.local.properties` ao lado do `pom.xml` e inicie a aplicação a partir dessa pasta. Substitua os valores de exemplo localmente. O Spring também aceita essas chaves como variáveis de ambiente.
+
+```properties
+GOOGLE_CALENDAR_ENABLED=true
+GOOGLE_CALENDAR_ID=identificador@group.calendar.google.com
+GOOGLE_CALENDAR_CLIENT_ID=cliente-ficticio
+GOOGLE_CALENDAR_CLIENT_SECRET=segredo-ficticio
+GOOGLE_CALENDAR_REFRESH_TOKEN=token-ficticio
+```
+
+Autorize a conta proprietária da agenda com o escopo `https://www.googleapis.com/auth/calendar.events.owned`. O backend solicita um access token com o refresh token e o mantém em memória. Guarde o arquivo privado fora de `src/main/resources`.
+
+No Postman, use o cadastro de sala e o POST de reserva abaixo. Aguarde o processamento e confira o nome da sala e o horário na agenda configurada. Envie `DELETE /api/salas/{salaId}/reservas/{reservaId}` e confira a remoção. Uma reserva encerrada mantém seu evento e o relato de problemas fica no Sala Livre.
+
+Para investigar um evento que não apareceu, consulte `resultado`, `tentativas` e `proxima_tentativa` na tabela `sincronizacoes_calendario` pelo ID da reserva. Falhas temporárias recebem nova tentativa com intervalo crescente. Se o Google recusar a renovação do token, corrija as credenciais, reinicie a aplicação e reagende a linha afetada com o comando abaixo, substituindo o UUID de exemplo.
+
+```sql
+UPDATE sincronizacoes_calendario
+SET proxima_tentativa = CURRENT_TIMESTAMP, resultado = 'PENDENTE'
+WHERE reserva_id = '00000000-0000-0000-0000-000000000000'
+  AND proxima_tentativa IS NULL AND resultado <> 'CONCLUIDA';
+```
+
+### Criar e cancelar uma reserva
+
 Em outro terminal PowerShell, cadastre uma sala e faça uma reserva para amanhã:
 
 ```powershell

@@ -30,8 +30,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@SpringBootTest(properties =
-        "spring.datasource.url=${RESERVAS_TEST_DB_URL:jdbc:h2:mem:reservas-teste;DB_CLOSE_DELAY=-1}")
+@SpringBootTest(properties = {"SALA_LIVRE_CONFIG_LOCAL=classpath:/calendar-test.properties", "calendar.enabled=false",
+        "spring.datasource.url=${RESERVAS_TEST_DB_URL:jdbc:h2:mem:reservas-teste;DB_CLOSE_DELAY=-1}"})
 @AutoConfigureMockMvc
 class ReservasApiTest {
     @Autowired
