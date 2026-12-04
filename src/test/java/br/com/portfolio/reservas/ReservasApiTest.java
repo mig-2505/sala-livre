@@ -3,6 +3,8 @@ package br.com.portfolio.reservas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -21,7 +23,11 @@ import java.util.concurrent.TimeUnit;
 
 import br.com.portfolio.reservas.dto.NovaReserva;
 import br.com.portfolio.reservas.dto.NovaSala;
+import br.com.portfolio.reservas.model.Papel;
+import br.com.portfolio.reservas.repository.UsuarioRepository;
+import br.com.portfolio.reservas.security.UsuarioAutenticado;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -40,6 +46,16 @@ class ReservasApiTest {
     @Autowired
     private ObjectMapper json;
 
+    @Autowired
+    private UsuarioRepository usuarios;
+
+    private UsuarioAutenticado administrador;
+
+    @BeforeEach
+    void prepararUsuario() {
+        administrador = UsuarioTeste.criar(usuarios, "Marina", Papel.ADMIN);
+    }
+
     private final OffsetDateTime inicio = OffsetDateTime.now(ZoneOffset.UTC).plusDays(1).truncatedTo(ChronoUnit.HOURS);
     private final OffsetDateTime fim = inicio.plusHours(1);
 
@@ -54,9 +70,9 @@ class ReservasApiTest {
                 .andExpect(jsonPath("$.status").value(409));
         reservar(agenda, fim, fim.plusHours(1)).andExpect(status().isCreated());
 
-        mvc.perform(delete(agenda + "/" + id)).andExpect(status().isNoContent());
-        mvc.perform(delete(agenda + "/" + id)).andExpect(status().isNoContent());
-        mvc.perform(get(agenda).param("inicio", inicio.toString()).param("fim", fim.toString()))
+        mvc.perform(delete(agenda + "/" + id).with(user(administrador)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(delete(agenda + "/" + id).with(user(administrador)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(agenda).with(user(administrador)).param("inicio", inicio.toString()).param("fim", fim.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
         reservar(agenda, inicio, fim).andExpect(status().isCreated());
     }
@@ -72,33 +88,33 @@ class ReservasApiTest {
 
     @Test
     void informaCamposInvalidosERejeitaJsonMalformado() throws Exception {
-        mvc.perform(post("/api/salas").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/salas").with(user(administrador)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"nome\":\"\",\"capacidade\":0}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.erros[?(@.campo == 'nome')]").isNotEmpty())
                 .andExpect(jsonPath("$.erros[?(@.campo == 'capacidade')]").isNotEmpty());
 
-        mvc.perform(post("/api/salas").contentType(MediaType.APPLICATION_JSON).content("{"))
+        mvc.perform(post("/api/salas").with(user(administrador)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Envie um corpo JSON válido com os campos esperados."));
-        mvc.perform(post("/api/salas").contentType(MediaType.TEXT_PLAIN).content("Sala 01"))
+        mvc.perform(post("/api/salas").with(user(administrador)).with(csrf()).contentType(MediaType.TEXT_PLAIN).content("Sala 01"))
                 .andExpect(status().isUnsupportedMediaType());
     }
 
     @Test
     void informaParametrosInvalidosEMetodoNaoPermitido() throws Exception {
-        mvc.perform(get("/api/salas/identificador-invalido/reservas")
+        mvc.perform(get("/api/salas/identificador-invalido/reservas").with(user(administrador))
                         .param("inicio", inicio.toString()).param("fim", fim.toString()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("O parâmetro 'salaId' tem formato inválido."));
         String agenda = cadastrarSala();
-        mvc.perform(get(agenda).param("inicio", "amanhã").param("fim", fim.toString()))
+        mvc.perform(get(agenda).with(user(administrador)).param("inicio", "amanhã").param("fim", fim.toString()))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("O parâmetro 'inicio' tem formato inválido."));
-        mvc.perform(get(agenda).param("inicio", inicio.toString())).andExpect(status().isBadRequest())
+        mvc.perform(get(agenda).with(user(administrador)).param("inicio", inicio.toString())).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value("Informe o parâmetro 'fim'."));
-        mvc.perform(put("/api/salas")).andExpect(status().isMethodNotAllowed());
+        mvc.perform(put("/api/salas").with(user(administrador)).with(csrf())).andExpect(status().isMethodNotAllowed());
     }
 
     @Test
@@ -110,9 +126,9 @@ class ReservasApiTest {
         String id = json.readTree(reservar(agenda, inicio, fim).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString()).get("id").asText();
         String outraAgenda = cadastrarSala();
-        mvc.perform(delete(outraAgenda + "/" + id)).andExpect(status().isNotFound())
+        mvc.perform(delete(outraAgenda + "/" + id).with(user(administrador)).with(csrf())).andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Reserva não encontrada nessa sala."));
-        mvc.perform(get(agenda).param("inicio", inicio.toString()).param("fim", fim.toString()))
+        mvc.perform(get(agenda).with(user(administrador)).param("inicio", inicio.toString()).param("fim", fim.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id));
     }
 
@@ -129,7 +145,7 @@ class ReservasApiTest {
             assertThat(new int[]{primeira.get(10, TimeUnit.SECONDS), segunda.get(10, TimeUnit.SECONDS)})
                     .containsExactlyInAnyOrder(201, 409);
         }
-        mvc.perform(get(agenda).param("inicio", inicio.toString()).param("fim", fim.toString()))
+        mvc.perform(get(agenda).with(user(administrador)).param("inicio", inicio.toString()).param("fim", fim.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
     }
 
@@ -151,7 +167,7 @@ class ReservasApiTest {
                 .andExpect(jsonPath("$[*].id", not(hasItem(ocupada))))
                 .andExpect(jsonPath("$[*].id", hasItem(maior)));
 
-        mvc.perform(delete(agendaOcupada + "/" + reservaOcupada)).andExpect(status().isNoContent());
+        mvc.perform(delete(agendaOcupada + "/" + reservaOcupada).with(user(administrador)).with(csrf())).andExpect(status().isNoContent());
         var resposta = buscarSalasDisponiveis(inicio, fim, 8).andExpect(status().isOk()).andReturn().getResponse();
         assertThat(json.readTree(resposta.getContentAsString()).findValuesAsText("id"))
                 .containsSubsequence(ocupada, maior).doesNotContain(pequena);
@@ -196,14 +212,14 @@ class ReservasApiTest {
     }
 
     private String cadastrarSalaId(String nome, int capacidade) throws Exception {
-        var resposta = mvc.perform(post("/api/salas").contentType(MediaType.APPLICATION_JSON)
+        var resposta = mvc.perform(post("/api/salas").with(user(administrador)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsBytes(new NovaSala(nome, capacidade))))
                 .andExpect(status().isCreated()).andReturn().getResponse();
         return json.readTree(resposta.getContentAsString()).get("id").asText();
     }
 
     private ResultActions reservar(String agenda, OffsetDateTime inicio, OffsetDateTime fim) throws Exception {
-        var dados = new NovaReserva("Marina", inicio, fim);
-        return mvc.perform(post(agenda).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(dados)));
+        var dados = new NovaReserva(inicio, fim);
+        return mvc.perform(post(agenda).with(user(administrador)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(dados)));
     }
 }

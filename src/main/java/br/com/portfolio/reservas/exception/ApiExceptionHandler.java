@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -24,7 +25,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
-    @ExceptionHandler({PeriodoInvalidoException.class, ObservacaoInvalidaException.class})
+    @ExceptionHandler({PeriodoInvalidoException.class, ObservacaoInvalidaException.class, SenhaInvalidaException.class})
     ProblemDetail entradaInvalida(RuntimeException erro) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, erro.getMessage());
     }
@@ -37,6 +38,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ConflitoReservaException.class)
     ProblemDetail conflitoReserva(ConflitoReservaException erro) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, erro.getMessage());
+    }
+
+    @ExceptionHandler(EmailEmUsoException.class)
+    ProblemDetail emailEmUso(EmailEmUsoException erro) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, erro.getMessage());
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ProblemDetail acessoNegado(AccessDeniedException erro) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Acesso negado.");
     }
 
     @ExceptionHandler(AssistenteIndisponivelException.class)

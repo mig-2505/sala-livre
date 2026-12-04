@@ -1,5 +1,7 @@
 package br.com.portfolio.reservas;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -14,11 +16,15 @@ import java.util.UUID;
 
 import br.com.portfolio.reservas.dto.EncerrarReserva;
 import br.com.portfolio.reservas.dto.NovaReserva;
+import br.com.portfolio.reservas.model.Papel;
 import br.com.portfolio.reservas.model.Reserva;
 import br.com.portfolio.reservas.model.Sala;
 import br.com.portfolio.reservas.repository.ReservaRepository;
 import br.com.portfolio.reservas.repository.SalaRepository;
+import br.com.portfolio.reservas.repository.UsuarioRepository;
+import br.com.portfolio.reservas.security.UsuarioAutenticado;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -43,12 +49,22 @@ class EncerramentoApiTest {
     @Autowired
     private ReservaRepository reservas;
 
+    @Autowired
+    private UsuarioRepository usuarios;
+
+    private UsuarioAutenticado marina;
+
+    @BeforeEach
+    void prepararUsuario() {
+        marina = UsuarioTeste.criar(usuarios, "Marina", Papel.USUARIO);
+    }
+
     private final Instant agora = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
     @Test
     void encerraComOkEReenviaSemAlterarORegistro() throws Exception {
         var agendamento = criarReserva(agora.minus(1, ChronoUnit.HOURS));
-        mvc.perform(get(agendamento.encerramento())).andExpect(status().isOk())
+        mvc.perform(get(agendamento.encerramento()).with(user(marina))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.situacao").value("PENDENTE"))
                 .andExpect(jsonPath("$.responsavel").value("Marina"))
                 .andExpect(jsonPath("$.sala").value("Laboratório"));
@@ -62,7 +78,7 @@ class EncerramentoApiTest {
         encerrar(agendamento, "OK", null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.encerradaEm").value(horario));
         encerrar(agendamento, "PROBLEMA", "Bancada danificada.").andExpect(status().isConflict());
-        mvc.perform(delete(agendamento.rota())).andExpect(status().isConflict());
+        mvc.perform(delete(agendamento.rota()).with(user(marina)).with(csrf())).andExpect(status().isConflict());
     }
 
     @Test
@@ -76,7 +92,7 @@ class EncerramentoApiTest {
 
         encerrar(agendamento, "PROBLEMA", "  Faltava um multímetro na bancada 3.  ")
                 .andExpect(status().isOk()).andExpect(jsonPath("$.situacao").value("ENCERRADA"));
-        mvc.perform(get(agendamento.encerramento())).andExpect(status().isOk())
+        mvc.perform(get(agendamento.encerramento()).with(user(marina))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.resultado").value("PROBLEMA"))
                 .andExpect(jsonPath("$.observacoes").value("Faltava um multímetro na bancada 3."));
     }
@@ -85,7 +101,7 @@ class EncerramentoApiTest {
     void encerraSemConfirmacaoAposOPrazoERejeitaRespostaAtrasada() throws Exception {
         Instant fim = agora.minus(25, ChronoUnit.HOURS);
         var agendamento = criarReserva(fim);
-        mvc.perform(get(agendamento.encerramento())).andExpect(status().isOk())
+        mvc.perform(get(agendamento.encerramento()).with(user(marina))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.situacao").value("SEM_CONFIRMACAO"))
                 .andExpect(jsonPath("$.prazoEncerramento").value(fim.plus(24, ChronoUnit.HOURS).toString()))
                 .andExpect(jsonPath("$.resultado").isEmpty());
@@ -96,14 +112,14 @@ class EncerramentoApiTest {
     @Test
     void impedeEncerramentoAntesDoFimOuDepoisDeCancelar() throws Exception {
         var agendamento = criarReserva(agora.plus(1, ChronoUnit.HOURS));
-        mvc.perform(get(agendamento.encerramento())).andExpect(status().isOk())
+        mvc.perform(get(agendamento.encerramento()).with(user(marina))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.situacao").value("AGUARDANDO_FIM"));
         encerrar(agendamento, "OK", null).andExpect(status().isConflict());
-        mvc.perform(delete(agendamento.rota())).andExpect(status().isNoContent());
-        mvc.perform(get(agendamento.encerramento())).andExpect(status().isOk())
+        mvc.perform(delete(agendamento.rota()).with(user(marina)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(get(agendamento.encerramento()).with(user(marina))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.situacao").value("CANCELADA"));
         encerrar(agendamento, "OK", null).andExpect(status().isConflict());
-        mvc.perform(get("/api/salas/" + UUID.randomUUID() + "/reservas/" + UUID.randomUUID() + "/encerramento"))
+        mvc.perform(get("/api/salas/" + UUID.randomUUID() + "/reservas/" + UUID.randomUUID() + "/encerramento").with(user(marina)))
                 .andExpect(status().isNotFound());
     }
 
@@ -111,22 +127,22 @@ class EncerramentoApiTest {
     void permiteNovaReservaEnquantoOEncerramentoAnteriorEstaPendente() throws Exception {
         var agendamento = criarReserva(agora.minus(1, ChronoUnit.HOURS));
         var inicioProximo = agora.plus(1, ChronoUnit.HOURS).atOffset(ZoneOffset.UTC);
-        var dados = new NovaReserva("Paulo", inicioProximo, inicioProximo.plusHours(1));
-        mvc.perform(post(agendamento.agenda()).contentType(MediaType.APPLICATION_JSON)
+        var dados = new NovaReserva(inicioProximo, inicioProximo.plusHours(1));
+        mvc.perform(post(agendamento.agenda()).with(user(marina)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsBytes(dados)))
                 .andExpect(status().isCreated());
-        mvc.perform(get(agendamento.encerramento())).andExpect(status().isOk())
+        mvc.perform(get(agendamento.encerramento()).with(user(marina))).andExpect(status().isOk())
                 .andExpect(jsonPath("$.situacao").value("PENDENTE"));
     }
 
     private ResultActions encerrar(Agendamento agendamento, String resultado, String observacoes) throws Exception {
-        return mvc.perform(put(agendamento.encerramento()).contentType(MediaType.APPLICATION_JSON)
+        return mvc.perform(put(agendamento.encerramento()).with(user(marina)).with(csrf()).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsBytes(new EncerrarReserva(resultado, observacoes))));
     }
 
     private Agendamento criarReserva(Instant fim) {
         var sala = salas.save(new Sala("Laboratório", 12));
-        var reserva = reservas.save(new Reserva(sala, "Marina", fim.minus(1, ChronoUnit.HOURS), fim));
+        var reserva = reservas.save(new Reserva(sala, marina.id(), marina.nome(), fim.minus(1, ChronoUnit.HOURS), fim));
         return new Agendamento("/api/salas/" + sala.getId() + "/reservas", reserva.getId());
     }
 

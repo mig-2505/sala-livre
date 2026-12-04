@@ -38,6 +38,9 @@ public class Reserva {
     @Column(nullable = false, length = 120)
     private String responsavel;
 
+    @Column(name = "usuario_id")
+    private UUID usuarioId;
+
     @Column(nullable = false)
     private Instant inicio;
 
@@ -60,8 +63,9 @@ public class Reserva {
 
     protected Reserva() {}
 
-    public Reserva(Sala sala, String responsavel, Instant inicio, Instant fim) {
+    public Reserva(Sala sala, UUID usuarioId, String responsavel, Instant inicio, Instant fim) {
         this.sala = sala;
+        this.usuarioId = Objects.requireNonNull(usuarioId);
         this.responsavel = responsavel;
         this.inicio = inicio;
         this.fim = fim;
@@ -73,6 +77,10 @@ public class Reserva {
 
     public String getResponsavel() {
         return responsavel;
+    }
+
+    public UUID getUsuarioId() {
+        return usuarioId;
     }
 
     public Instant getInicio() {

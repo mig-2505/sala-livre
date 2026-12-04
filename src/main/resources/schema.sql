@@ -34,3 +34,15 @@ CREATE TABLE IF NOT EXISTS sincronizacoes_calendario (
     resultado VARCHAR(64) NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_calendario_pendentes ON sincronizacoes_calendario(proxima_tentativa);
+
+CREATE TABLE IF NOT EXISTS usuarios (
+    id UUID PRIMARY KEY,
+    nome VARCHAR(120) NOT NULL,
+    email VARCHAR(254) NOT NULL UNIQUE,
+    senha_hash VARCHAR(255) NOT NULL,
+    papel VARCHAR(12) NOT NULL CHECK (papel IN ('USUARIO', 'ADMIN'))
+);
+
+-- Reservas anteriores continuam válidas e têm acesso administrativo.
+ALTER TABLE reservas ADD COLUMN IF NOT EXISTS usuario_id UUID REFERENCES usuarios(id);
+CREATE INDEX IF NOT EXISTS idx_reservas_usuario ON reservas (usuario_id);

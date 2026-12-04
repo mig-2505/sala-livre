@@ -16,9 +16,10 @@ public interface ReservaRepository extends JpaRepository<Reserva, UUID> {
             select reserva from Reserva reserva
             where reserva.sala.id = :salaId and reserva.cancelada = false
                 and reserva.inicio < :fim and reserva.fim > :inicio
+                and (:administrador = true or reserva.usuarioId = :usuarioId)
             order by reserva.inicio, reserva.id
             """)
-    List<Reserva> listarAtivas(UUID salaId, Instant inicio, Instant fim);
+    List<Reserva> listarAtivas(UUID salaId, Instant inicio, Instant fim, UUID usuarioId, boolean administrador);
 
     Optional<Reserva> findByIdAndSalaId(UUID id, UUID salaId);
 }

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 class ReservaTest {
     private final Instant fim = Instant.parse("2026-12-02T18:00:00Z");
-    private final Reserva reserva = new Reserva(new Sala("Laboratório", 12), "Marina", fim.minus(1, ChronoUnit.HOURS), fim);
+    private final Reserva reserva = new Reserva(new Sala("Laboratório", 12), java.util.UUID.randomUUID(), "Marina", fim.minus(1, ChronoUnit.HOURS), fim);
 
     @Test
     void permiteEncerrarExatamenteNoFimDaReserva() {

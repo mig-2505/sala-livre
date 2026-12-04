@@ -14,6 +14,30 @@ No Linux ou macOS, execute `./mvnw spring-boot:run`. Na primeira execução, o M
 
 ## Experimentar a API
 
+### Criar o primeiro administrador
+
+A partir da versão 0.6.0, reservas e o assistente usam login por sessão. Para criar o primeiro administrador, acrescente estas linhas ao `secrets.local.properties` local e substitua os exemplos. Escolha uma senha com pelo menos 12 caracteres e até 72 bytes em UTF-8.
+
+```properties
+SALA_LIVRE_ADMIN_BOOTSTRAP=true
+SALA_LIVRE_ADMIN_NOME=Administrador local
+SALA_LIVRE_ADMIN_EMAIL=admin@example.test
+SALA_LIVRE_ADMIN_SENHA=substitua-por-sua-senha
+```
+
+Inicie a aplicação para criar a conta. Se o banco já tiver um administrador, a inicialização pula esse cadastro. Após confirmar o login, retire as quatro linhas do arquivo. A conta e o hash da senha já estarão no banco.
+
+### Entrar pelo Postman
+
+Use sempre o mesmo endereço, `http://127.0.0.1:8080`, e deixe o Postman guardar os cookies.
+
+1. Faça `GET /api/sessao/csrf`. Guarde `headerName` e `token` da resposta.
+2. Envie `POST /login` com **Body → x-www-form-urlencoded**, usando as chaves `email` e `password`. Em **Headers**, envie o token usando o nome de cabeçalho retornado. O login bem-sucedido retorna `204`.
+3. Faça outro `GET /api/sessao/csrf` após o login. Envie o token novo no cabeçalho de cada `POST`, `PUT` e `DELETE`, junto com a sessão que o Postman mantém.
+4. Como administrador, use `POST /api/usuarios` com JSON `{"nome":"Ana","email":"ana@example.test","senha":"senha-de-teste-123"}` para criar uma conta comum. Depois de enviar `POST /logout` com CSRF, volte ao passo 1 para entrar na conta da Ana.
+
+O cookie usa `HttpOnly` e `SameSite=Lax`. Em ambiente servido por HTTPS, configure `SALA_LIVRE_SESSION_COOKIE_SECURE=true`. A configuração padrão escuta apenas na máquina local e aceita HTTP para desenvolvimento.
+
 ### Buscar salas em português
 
 Para ativar o assistente da versão 0.5.0, crie uma chave nas [configurações da OpenAI API](https://platform.openai.com/api-keys). Preencha as linhas abaixo no arquivo `secrets.local.properties` ao lado do `pom.xml` e reinicie a aplicação a partir dessa pasta. A plataforma de API tem faturamento próprio.
@@ -25,7 +49,7 @@ OPENAI_API_KEY=chave-ficticia
 
 O modelo padrão é `gpt-5.4-mini-2026-03-17`. Use `OPENAI_MODEL` se precisar configurar outro modelo compatível com Responses API e saídas estruturadas.
 
-No Postman, envie um `POST http://127.0.0.1:8080/api/assistente/disponibilidade` com **Body → raw → JSON**:
+Com sessão autenticada e cabeçalho CSRF, envie um `POST http://127.0.0.1:8080/api/assistente/disponibilidade` no Postman com **Body → raw → JSON**:
 
 ```json
 {
@@ -73,39 +97,25 @@ WHERE reserva_id = '00000000-0000-0000-0000-000000000000'
 
 ### Criar e cancelar uma reserva
 
-Em outro terminal PowerShell, cadastre uma sala e faça uma reserva para amanhã:
+No Postman, entre como administrador e envie `POST /api/salas` com `{"nome":"Laboratório 01","capacidade":20}`. Copie o ID retornado. Entre com a conta que fará a reserva e envie `POST /api/salas/{salaId}/reservas` com as datas do intervalo desejado, usando um dia futuro:
 
-```powershell
-$base = 'http://127.0.0.1:8080/api/salas'
-$sala = Invoke-RestMethod -Method Post -Uri $base -ContentType 'application/json' -Body '{"nome":"Laboratório 01","capacidade":20}'
-$agenda = "$base/$($sala.id)/reservas"
-$inicio = [DateTimeOffset]::UtcNow.AddDays(1)
-$fim = $inicio.AddHours(1)
-$dados = @{
-    responsavel = 'Marina'
-    inicio = $inicio.ToString('o')
-    fim = $fim.ToString('o')
-} | ConvertTo-Json
-$reserva = Invoke-RestMethod -Method Post -Uri $agenda -ContentType 'application/json' -Body $dados
-$reserva
+```json
+{
+  "inicio": "2027-01-15T14:00:00-03:00",
+  "fim": "2027-01-15T15:00:00-03:00"
+}
 ```
 
-Consultar os horários ocupados nesse período e cancelar a reserva:
-
-```powershell
-$inicioConsulta = [uri]::EscapeDataString($inicio.ToString('o'))
-$fimConsulta = [uri]::EscapeDataString($fim.ToString('o'))
-Invoke-RestMethod -Uri "${agenda}?inicio=$inicioConsulta&fim=$fimConsulta"
-Invoke-RestMethod -Method Delete -Uri "$agenda/$($reserva.id)"
-```
+O responsável vem da sessão. Use o ID da resposta para consultar o encerramento ou cancelar a reserva. Para testar o isolamento, tente repeti-los com outra conta comum e depois com a conta que criou a reserva.
 
 | Método e rota | Resultado |
 | --- | --- |
-| `POST /api/salas` | Cadastra uma sala com `nome` e `capacidade`. |
+| `POST /api/salas` | Cadastra uma sala com `nome` e `capacidade`. Acesso administrativo. |
+| `POST /api/usuarios` | Cadastra um usuário comum com `nome`, `email` e `senha`. Acesso administrativo. |
 | `GET /api/salas` | Lista as salas cadastradas. |
 | `GET /api/salas/disponiveis?inicio=...&fim=...&capacidadeMinima=...` | Lista as salas livres durante todo o intervalo e com a capacidade solicitada ou maior. |
-| `GET /api/salas/{salaId}/reservas?inicio=...&fim=...` | Lista as reservas ativas que cruzam o período informado. |
-| `POST /api/salas/{salaId}/reservas` | Cria uma reserva com `responsavel`, `inicio` e `fim`. |
+| `GET /api/salas/{salaId}/reservas?inicio=...&fim=...` | Lista reservas ativas do usuário no intervalo. Administradores podem ver todas. |
+| `POST /api/salas/{salaId}/reservas` | Cria uma reserva com `inicio` e `fim`, vinculada à conta autenticada. |
 | `DELETE /api/salas/{salaId}/reservas/{reservaId}` | Cancela a reserva e libera o horário. |
 | `GET /api/salas/{salaId}/reservas/{reservaId}/encerramento` | Consulta a situação e o relato de encerramento. |
 | `PUT /api/salas/{salaId}/reservas/{reservaId}/encerramento` | Registra `OK` ou `PROBLEMA` após o término da reserva. |
@@ -145,7 +155,7 @@ No Postman, use `GET` na rota de encerramento para consultar o nome da sala, o r
 
 `PROBLEMA` exige uma observação de até 1.000 caracteres. Uma confirmação aceita retorna `200` com a situação `ENCERRADA`, o resultado e `encerradaEm`. Reenviar a mesma confirmação preserva o registro e o horário originais, mesmo após o prazo. O servidor retorna `409` se o primeiro envio ocorrer fora do prazo, se a reserva estiver cancelada ou se o envio tentar substituir um encerramento já registrado. Uma reserva encerrada, inclusive sem confirmação, também retorna `409` ao tentar cancelá-la.
 
-A API é de uso local. Em uma versão para vários usuários, o encerramento deve ser autorizado com base na conta vinculada à reserva.
+O dono da reserva e administradores podem consultar e registrar o encerramento. As reservas criadas antes da versão 0.6.0 continuam ocupando seus horários. Os detalhes ficam acessíveis à administração, pois esses registros ainda têm somente o nome do responsável.
 
 ## Respostas de erro
 
@@ -154,9 +164,11 @@ Erros da API usam `application/problem+json`, com `status` e `detail`. Quando a 
 | HTTP | Caso |
 | --- | --- |
 | `400` | JSON inválido, campo inválido, UUID ou data malformados, parâmetro obrigatório ausente ou período inválido. |
+| `401` | Falta uma sessão autenticada ou as credenciais de login são inválidas. |
+| `403` | Leia `detail` para distinguir um problema com o token CSRF de uma operação que a conta não pode executar. |
 | `404` | Sala, reserva da sala ou rota inexistente. |
 | `405` | Método HTTP incompatível com a rota. |
-| `409` | Horário sobreposto a uma reserva ativa, ou ação incompatível com a situação ou o prazo de encerramento. |
+| `409` | E-mail de conta já cadastrado, horário ocupado ou ação incompatível com a situação da reserva. |
 | `415` | Tipo de conteúdo incompatível com o endpoint. |
 | `503` | Falha temporária de acesso ao banco. |
 | `500` | Falha inesperada registrada no servidor. |

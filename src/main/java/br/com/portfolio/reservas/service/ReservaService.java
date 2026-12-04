@@ -15,6 +15,8 @@ import br.com.portfolio.reservas.model.ResultadoEncerramento;
 import br.com.portfolio.reservas.model.Sala;
 import br.com.portfolio.reservas.repository.ReservaRepository;
 import br.com.portfolio.reservas.repository.SalaRepository;
+import br.com.portfolio.reservas.security.UsuarioAutenticado;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,7 +35,7 @@ public class ReservaService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public ReservaResposta criar(UUID salaId, String responsavel, OffsetDateTime inicio, OffsetDateTime fim) {
+    public ReservaResposta criar(UUID salaId, UsuarioAutenticado usuario, OffsetDateTime inicio, OffsetDateTime fim) {
         var periodo = Periodo.de(inicio, fim);
         Sala sala = bloquearSala(salaId);
         periodo.exigirInicioFuturo();
@@ -43,48 +45,54 @@ public class ReservaService {
             throw new ConflitoReservaException("A sala já tem uma reserva nesse período.");
         }
 
-        var reserva = reservas.save(new Reserva(sala, responsavel.strip(), periodo.inicio(), periodo.fim()));
+        var reserva = reservas.save(new Reserva(sala, usuario.id(), usuario.nome(), periodo.inicio(), periodo.fim()));
         calendario.registrarCriacao(reserva, sala.getNome());
         return resposta(salaId, reserva);
     }
 
     @Transactional(readOnly = true)
-    public List<ReservaResposta> listar(UUID salaId, OffsetDateTime inicio, OffsetDateTime fim) {
+    public List<ReservaResposta> listar(UUID salaId, OffsetDateTime inicio, OffsetDateTime fim, UsuarioAutenticado usuario) {
         var periodo = Periodo.de(inicio, fim);
         if (!salas.existsById(salaId)) {
             throw new RecursoNaoEncontradoException("Sala não encontrada.");
         }
 
-        return reservas.listarAtivas(salaId, periodo.inicio(), periodo.fim()).stream()
+        return reservas.listarAtivas(salaId, periodo.inicio(), periodo.fim(), usuario.id(), usuario.administrador()).stream()
                 .map(reserva -> resposta(salaId, reserva)).toList();
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void cancelar(UUID salaId, UUID reservaId) {
+    public void cancelar(UUID salaId, UUID reservaId, UsuarioAutenticado usuario) {
         bloquearSala(salaId);
-        buscarReserva(salaId, reservaId).cancelar(Instant.now());
+        buscarReservaAcessivel(salaId, reservaId, usuario).cancelar(Instant.now());
         calendario.registrarCancelamento(reservaId);
     }
 
     @Transactional(readOnly = true)
-    public EncerramentoResposta consultarEncerramento(UUID salaId, UUID reservaId) {
+    public EncerramentoResposta consultarEncerramento(UUID salaId, UUID reservaId, UsuarioAutenticado usuario) {
         var sala = salas.findById(salaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Sala não encontrada."));
-        return respostaEncerramento(sala, buscarReserva(salaId, reservaId), Instant.now());
+        return respostaEncerramento(sala, buscarReservaAcessivel(salaId, reservaId, usuario), Instant.now());
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public EncerramentoResposta encerrar(UUID salaId, UUID reservaId, ResultadoEncerramento resultado, String observacoes) {
+    public EncerramentoResposta encerrar(UUID salaId, UUID reservaId, ResultadoEncerramento resultado,
+            String observacoes, UsuarioAutenticado usuario) {
         var sala = bloquearSala(salaId);
-        var reserva = buscarReserva(salaId, reservaId);
+        var reserva = buscarReservaAcessivel(salaId, reservaId, usuario);
         var agora = Instant.now();
         reserva.encerrar(resultado, observacoes, agora);
         return respostaEncerramento(sala, reserva, agora);
     }
 
-    private Reserva buscarReserva(UUID salaId, UUID reservaId) {
-        return reservas.findByIdAndSalaId(reservaId, salaId)
+    private Reserva buscarReservaAcessivel(UUID salaId, UUID reservaId, UsuarioAutenticado usuario) {
+        var reserva = reservas.findByIdAndSalaId(reservaId, salaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Reserva não encontrada nessa sala."));
+        // Reservas anteriores ao login são visíveis apenas à administração.
+        if (!usuario.administrador() && !usuario.id().equals(reserva.getUsuarioId())) {
+            throw new AccessDeniedException("Acesso negado.");
+        }
+        return reserva;
     }
 
     private Sala bloquearSala(UUID salaId) {
