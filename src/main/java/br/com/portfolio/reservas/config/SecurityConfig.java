@@ -24,7 +24,8 @@ public class SecurityConfig {
         return http
                 .authorizeHttpRequests(regras -> regras
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/salas/disponiveis", "/api/sessao/csrf").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/salas/disponiveis", "/api/sessao/csrf",
+                                "/login/confirmacao").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/salas", "/api/usuarios").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .formLogin(login -> login

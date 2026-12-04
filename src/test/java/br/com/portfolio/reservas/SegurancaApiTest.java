@@ -27,6 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -84,6 +85,31 @@ class SegurancaApiTest {
         mvc.perform(csrf(post("/logout"), tokenNovo)).andExpect(status().isNoContent());
         assertThat(autenticada.isInvalid()).isTrue();
         mvc.perform(get("/api/salas")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void confirmaIdentidadeDaSessaoEntreLoginELogout() throws Exception {
+        String rota = "/login/confirmacao";
+        var anonima = buscarCsrf(null);
+        mvc.perform(get(rota).session(anonima.sessao()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.mensagem").value("Login não feito."))
+                .andExpect(header().string("Cache-Control", "no-store"));
+
+        var usuario = UsuarioTeste.criar(usuarios, "Ana", Papel.USUARIO);
+        var sessaoAutenticada = autenticar(usuario, anonima);
+        mvc.perform(get(rota).session(sessaoAutenticada))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.nome").value("Ana"))
+                .andExpect(jsonPath("$.email").value(usuario.getUsername()))
+                .andExpect(jsonPath("$.length()").value(2));
+
+        mvc.perform(csrf(post("/logout"), buscarCsrf(sessaoAutenticada))).andExpect(status().isNoContent());
+        assertThat(sessaoAutenticada.isInvalid()).isTrue();
+        mvc.perform(get(rota))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.mensagem").value("Login não feito."));
     }
 
     @Test

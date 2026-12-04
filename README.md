@@ -38,6 +38,8 @@ Use sempre o mesmo endereço, `http://127.0.0.1:8080`, e deixe o Postman guardar
 
 O cookie usa `HttpOnly` e `SameSite=Lax`. Em ambiente servido por HTTPS, configure `SALA_LIVRE_SESSION_COOKIE_SECURE=true`. A configuração padrão escuta apenas na máquina local e aceita HTTP para desenvolvimento.
 
+Para conferir a conta ativa, envie `GET /login/confirmacao` no mesmo endereço usado no login. Use o cookie que o Postman já guardou. O `GET` dispensa token CSRF. Com sessão ativa, a API responde `200 OK` com `{"nome":"Ana","email":"ana@example.test"}`. Sem sessão autenticada, responde `401 Unauthorized` com `{"mensagem":"Login não feito."}`.
+
 ### Buscar salas em português
 
 Para ativar o assistente da versão 0.5.0, crie uma chave nas [configurações da OpenAI API](https://platform.openai.com/api-keys). Preencha as linhas abaixo no arquivo `secrets.local.properties` ao lado do `pom.xml` e reinicie a aplicação a partir dessa pasta. A plataforma de API tem faturamento próprio.
